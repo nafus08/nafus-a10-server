@@ -20,6 +20,10 @@ The API listens on port 5000 by default. Configure the client with `NEXT_PUBLIC_
 
 Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the server environment, then run `npm run seed:admin` once after MongoDB is available. `ADMIN_IMAGE` is optional; the seed script uses a default avatar when it is unset.
 
+## Demo products
+
+After configuring `MONGODB_URI`, run `npm run seed` to insert the demo catalog once. It leaves a non-empty products collection unchanged.
+
 ## Stripe setup
 
 Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the server environment. Register `https://YOUR_API_HOST/api/payments/webhook` with Stripe and enable the checkout session completion and expiration events handled by the API. Keep Stripe secrets out of the client.

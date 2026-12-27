@@ -10,6 +10,7 @@ const path = require("node:path");
 const { fromNodeHeaders, toNodeHandler } = require("better-auth/node");
 const { createAuth } = require("./auth");
 const { isValidHttpUrl, validateProductMedia, validateSellerApplication } = require("./validation");
+const demoProducts = require("./demo-products");
 
 const app = express();
 const clientOrigins=(process.env.CLIENT_URL||"http://localhost:3000").split(",").map(origin=>origin.trim()).filter(Boolean);
@@ -124,13 +125,6 @@ app.post("/api/payments/webhook",express.raw({type:"application/json"}),async(re
   }
 });
 app.use(express.json({ limit: "10mb" }));
-
-const demoProducts = [
-  { name:"Nova Dashboard Kit",category:"UI Kit",shortDescription:"A complete modern dashboard system.",description:"Responsive components and dashboard screens for ambitious SaaS products.",thumbnail:"https://images.unsplash.com/photo-1558655146-d09347e92766?auto=format&fit=crop&w=900&q=80",price:48,discountPrice:38,tags:["dashboard","figma","ui"],fileType:"Figma",fileSize:"240 MB",sellerName:"Studio North",status:"Approved",totalSales:1240,rating:4.9 },
-  { name:"Luma Brand Templates",category:"Presentation",shortDescription:"Sharp presentation templates.",description:"A polished collection of editable brand and pitch deck templates.",thumbnail:"https://images.unsplash.com/photo-1542744094-3a31f272c490?auto=format&fit=crop&w=900&q=80",price:32,tags:["presentation","brand","slides"],fileType:"PPT",fileSize:"80 MB",sellerName:"Luma Studio",status:"Approved",totalSales:980,rating:4.8 },
-  { name:"Mono Icon Library",category:"Graphics",shortDescription:"800 consistent monochrome icons.",description:"Pixel-perfect SVG icons for web and mobile interfaces.",thumbnail:"https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=900&q=80",price:24,tags:["icons","svg","graphics"],fileType:"SVG",fileSize:"45 MB",sellerName:"Mono Works",status:"Approved",totalSales:760,rating:4.7 },
-  { name:"Aurora React Boilerplate",category:"Source Code",shortDescription:"Production-ready React starter.",description:"A clean Next.js and TypeScript foundation with auth-ready structure.",thumbnail:"https://images.unsplash.com/photo-1461749280684-dccba630e2f6?auto=format&fit=crop&w=900&q=80",price:69,tags:["react","nextjs","code"],fileType:"ZIP",fileSize:"320 MB",sellerName:"Vector Labs",status:"Approved",totalSales:620,rating:4.9 }
-];
 
 function verifyToken(req, res, next) {
   if (!auth) return res.status(503).json({ message: "Authentication service is unavailable" });
@@ -615,11 +609,6 @@ app.patch("/api/admin/users/:id",verifyToken,requireRole("Admin"),async(req,res)
   }
   const updated = await User.findByIdAndUpdate(req.params.id, { ...(role && { role }), ...(status && { status }) }, { new: true, runValidators: true }).select("-passwordHash");
   res.json(updated);
-});
-
-app.post("/api/seed",async(_,res)=>{
-  if(await Product.countDocuments()===0) await Product.insertMany(demoProducts);
-  res.json({message:"Demo data seeded"});
 });
 
 app.use((req,res)=>res.status(404).json({message:"API route not found"}));
