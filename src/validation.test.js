@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isValidHttpUrl, validateProductMedia, validateSellerApplication } = require("./validation");
+const { isValidHttpUrl, isValidObjectId, validateProductMedia, validateSellerApplication } = require("./validation");
 
 test("image URLs must use HTTP or HTTPS", () => {
   assert.equal(isValidHttpUrl("https://images.example.com/product.png"), true);
@@ -9,6 +9,13 @@ test("image URLs must use HTTP or HTTPS", () => {
   assert.equal(isValidHttpUrl("not a URL"), false);
   assert.equal(isValidHttpUrl(null), false);
   assert.equal(isValidHttpUrl(`https://${"a".repeat(2040)}.com`), false);
+});
+
+test("MongoDB document IDs must be 24 hexadecimal characters", () => {
+  assert.equal(isValidObjectId("507f1f77bcf86cd799439011"), true);
+  assert.equal(isValidObjectId("not-an-id"), false);
+  assert.equal(isValidObjectId("507f1f77bcf86cd79943901"), false);
+  assert.equal(isValidObjectId(null), false);
 });
 
 test("product media requires a valid thumbnail and at most eight valid previews", () => {

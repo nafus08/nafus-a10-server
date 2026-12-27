@@ -8,6 +8,10 @@ function isValidHttpUrl(value) {
   }
 }
 
+function isValidObjectId(value) {
+  return typeof value === "string" && /^[\da-f]{24}$/i.test(value);
+}
+
 function validateProductMedia(thumbnail, previewImages) {
   if (!isValidHttpUrl(thumbnail)) return "Thumbnail must be an HTTP or HTTPS URL";
   if (!Array.isArray(previewImages) || previewImages.length > 8) {
@@ -32,4 +36,4 @@ function validateSellerApplication(input = {}) {
   return { data: { storeName, storeDescription } };
 }
 
-module.exports = { isValidHttpUrl, validateProductMedia, validateSellerApplication };
+module.exports = { isValidHttpUrl, isValidObjectId, validateProductMedia, validateSellerApplication };

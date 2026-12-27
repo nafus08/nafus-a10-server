@@ -9,7 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { fromNodeHeaders, toNodeHandler } = require("better-auth/node");
 const { createAuth } = require("./auth");
-const { isValidHttpUrl, validateProductMedia, validateSellerApplication } = require("./validation");
+const { isValidHttpUrl, isValidObjectId, validateProductMedia, validateSellerApplication } = require("./validation");
 const demoProducts = require("./demo-products");
 
 const app = express();
@@ -150,6 +150,10 @@ function requireRole(...roles) {
     next();
   };
 }
+function validateObjectIdParam(req,res,next) {
+  if(!isValidObjectId(req.params.id))return res.status(400).json({message:"Invalid ID"});
+  next();
+}
 
 app.get("/api/health",(_,res)=>res.json({status:"ok"}));
 app.get("/api/account", verifyToken, async (req, res) => {
@@ -287,7 +291,7 @@ app.get("/api/seller/products",verifyToken,requireRole("Seller"),async(req,res)=
   const products=await Product.find({sellerId:req.auth.sub}).sort({createdAt:-1}).lean();
   res.json(products);
 });
-app.patch("/api/seller/products/:id",verifyToken,requireRole("Seller"),async(req,res)=>{
+app.patch("/api/seller/products/:id",verifyToken,requireRole("Seller"),validateObjectIdParam,async(req,res)=>{
   const product=await Product.findOne({_id:req.params.id,sellerId:req.auth.sub});
   if(!product)return res.status(404).json({message:"Product not found"});
   const editable=["name","category","shortDescription","description","thumbnail","previewImages","price","discountPrice","tags","fileType","fileSize"];
@@ -300,7 +304,7 @@ app.patch("/api/seller/products/:id",verifyToken,requireRole("Seller"),async(req
   await product.save();
   res.json(product);
 });
-app.delete("/api/seller/products/:id",verifyToken,requireRole("Seller"),async(req,res)=>{
+app.delete("/api/seller/products/:id",verifyToken,requireRole("Seller"),validateObjectIdParam,async(req,res)=>{
   const product=await Product.findOneAndUpdate({_id:req.params.id,sellerId:req.auth.sub},{$set:{status:"Archived"}},{new:true});
   if(!product)return res.status(404).json({message:"Product not found"});
   res.json({message:"Product archived"});
@@ -333,7 +337,7 @@ app.post("/api/products/:id/reviews",verifyToken,requireRole("Buyer"),async(req,
   }catch(error){if(error.code===11000)return res.status(409).json({message:"You have already reviewed this product"});throw error}
 });
 app.get("/api/buyer/reviews",verifyToken,requireRole("Buyer"),async(req,res)=>res.json(await Review.find({buyerId:req.auth.sub,status:"active"}).sort({createdAt:-1}).lean()));
-app.patch("/api/reviews/:id",verifyToken,requireRole("Buyer"),async(req,res)=>{
+app.patch("/api/reviews/:id",verifyToken,requireRole("Buyer"),validateObjectIdParam,async(req,res)=>{
   const review=await Review.findOne({_id:req.params.id,buyerId:req.auth.sub,status:"active"});
   if(!review)return res.status(404).json({message:"Review not found"});
   if(req.body.rating!==undefined){const rating=Number(req.body.rating);if(!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({message:"Rating must be between 1 and 5"});review.rating=rating}
@@ -343,7 +347,7 @@ app.patch("/api/reviews/:id",verifyToken,requireRole("Buyer"),async(req,res)=>{
   await Product.updateOne({_id:review.productId},{$set:{rating:aggregate?.rating||0}});
   res.json(review);
 });
-app.delete("/api/reviews/:id",verifyToken,requireRole("Buyer"),async(req,res)=>{
+app.delete("/api/reviews/:id",verifyToken,requireRole("Buyer"),validateObjectIdParam,async(req,res)=>{
   const review=await Review.findOneAndDelete({_id:req.params.id,buyerId:req.auth.sub,status:"active"});
   if(!review)return res.status(404).json({message:"Review not found"});
   const [aggregate]=await Review.aggregate([{$match:{productId:review.productId,status:"active"}},{$group:{_id:null,rating:{$avg:"$rating"}}}]);
@@ -397,7 +401,7 @@ app.get("/api/payments/session/:sessionId",verifyToken,requireRole("Buyer"),asyn
   const current=await Order.findById(order._id).select("paymentStatus orderStatus amount items validatedAt");
   res.json(current);
 });
-app.post("/api/payments/orders/:id/cancel",verifyToken,requireRole("Buyer"),async(req,res)=>{
+app.post("/api/payments/orders/:id/cancel",verifyToken,requireRole("Buyer"),validateObjectIdParam,async(req,res)=>{
   const order=await Order.findOneAndUpdate({_id:req.params.id,buyerId:req.auth.sub,paymentStatus:"Pending"},{$set:{paymentStatus:"Cancelled",orderStatus:"Cancelled"}},{new:true});
   if(!order)return res.status(404).json({message:"Pending order not found"});
   res.json({message:"Pending order cancelled"});
@@ -406,7 +410,7 @@ app.get("/api/buyer/orders",verifyToken,requireRole("Buyer"),async(req,res)=>{
   const orders=await Order.find({buyerId:req.auth.sub}).sort({createdAt:-1}).lean();
   res.json(orders);
 });
-app.get("/api/buyer/orders/:id",verifyToken,requireRole("Buyer"),async(req,res)=>{
+app.get("/api/buyer/orders/:id",verifyToken,requireRole("Buyer"),validateObjectIdParam,async(req,res)=>{
   const order=await Order.findOne({_id:req.params.id,buyerId:req.auth.sub}).lean();
   if(!order)return res.status(404).json({message:"Order not found"});
   res.json(order);
@@ -427,7 +431,7 @@ app.get("/api/seller/reviews",verifyToken,requireRole("Seller"),async(req,res)=>
   const products=await Product.find({sellerId:req.auth.sub}).select("_id name").lean();
   const filter={productId:{$in:products.map(product=>product._id)},status:"active"};
   if(req.query.productId&&mongoose.isValidObjectId(req.query.productId))filter.productId=req.query.productId;
-  if(req.query.rating){const rating=Number(req.query.rating);if(rating<1||rating>5)return res.status(400).json({message:"Rating filter must be between 1 and 5"});filter.rating=rating}
+  if(req.query.rating){const rating=Number(req.query.rating);if(!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({message:"Rating filter must be an integer between 1 and 5"});filter.rating=rating}
   res.json(await Review.find(filter).sort({createdAt:-1}).lean());
 });
 app.get("/api/admin/products",verifyToken,requireRole("Admin"),async(req,res)=>{
@@ -436,7 +440,7 @@ app.get("/api/admin/products",verifyToken,requireRole("Admin"),async(req,res)=>{
   const products=await Product.find(filter).sort({createdAt:-1}).limit(200).lean();
   res.json(products);
 });
-app.patch("/api/admin/products/:id",verifyToken,requireRole("Admin"),async(req,res)=>{
+app.patch("/api/admin/products/:id",verifyToken,requireRole("Admin"),validateObjectIdParam,async(req,res)=>{
   const {status,rejectionReason}=req.body;
   if(!["Approved","Rejected","Archived"].includes(status))return res.status(400).json({message:"Choose Approved, Rejected or Archived"});
   if(status==="Rejected"&&!String(rejectionReason||"").trim())return res.status(400).json({message:"A rejection reason is required"});
@@ -444,7 +448,7 @@ app.patch("/api/admin/products/:id",verifyToken,requireRole("Admin"),async(req,r
   if(!product)return res.status(404).json({message:"Product not found"});
   res.json(product);
 });
-app.delete("/api/admin/products/:id",verifyToken,requireRole("Admin"),async(req,res)=>{
+app.delete("/api/admin/products/:id",verifyToken,requireRole("Admin"),validateObjectIdParam,async(req,res)=>{
   const product=await Product.findByIdAndDelete(req.params.id);
   if(!product)return res.status(404).json({message:"Product not found"});
   if(product.storageKey){
@@ -475,7 +479,7 @@ app.get("/api/admin/payments",verifyToken,requireRole("Admin"),async(req,res)=>{
   res.json(payments);
 });
 app.get("/api/admin/reviews",verifyToken,requireRole("Admin"),async(req,res)=>res.json(await Review.find().sort({createdAt:-1}).limit(200).lean()));
-app.patch("/api/admin/reviews/:id/remove",verifyToken,requireRole("Admin"),async(req,res)=>{
+app.patch("/api/admin/reviews/:id/remove",verifyToken,requireRole("Admin"),validateObjectIdParam,async(req,res)=>{
   const reason=String(req.body.reason||"").trim();
   if(!reason||reason.length>1000)return res.status(400).json({message:"A moderation reason (max 1000 characters) is required"});
   const review=await Review.findByIdAndUpdate(req.params.id,{$set:{status:"removed",moderationReason:reason}},{new:true});
@@ -569,7 +573,7 @@ app.get("/api/dashboard/admin",verifyToken,requireRole("Admin"),async(req,res)=>
 });
 app.get("/api/admin/users",verifyToken,requireRole("Admin"),async(_,res)=>res.json(await User.find().select("-passwordHash")));
 app.get("/api/admin/applications",verifyToken,requireRole("Admin"),async(_,res)=>res.json(await Application.find().sort({createdAt:-1}).lean()));
-app.patch("/api/admin/applications/:id",verifyToken,requireRole("Admin"),async(req,res)=>{
+app.patch("/api/admin/applications/:id",verifyToken,requireRole("Admin"),validateObjectIdParam,async(req,res)=>{
   const { status, rejectionReason } = req.body;
   if (!["Approved", "Rejected"].includes(status)) return res.status(400).json({ message: "Status must be Approved or Rejected" });
   if (status === "Rejected" && !String(rejectionReason || "").trim()) {
@@ -590,7 +594,7 @@ app.patch("/api/admin/applications/:id",verifyToken,requireRole("Admin"),async(r
   }
   res.json(application);
 });
-app.patch("/api/admin/users/:id",verifyToken,requireRole("Admin"),async(req,res)=>{
+app.patch("/api/admin/users/:id",verifyToken,requireRole("Admin"),validateObjectIdParam,async(req,res)=>{
   const target = await User.findById(req.params.id).select("role status");
   if (!target) return res.status(404).json({ message: "User not found" });
   const role = req.body.role;
