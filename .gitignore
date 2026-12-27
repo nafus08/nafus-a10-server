@@ -1,0 +1,7 @@
+node_modules/
+private-uploads/
+coverage/
+.env
+.env.*
+!.env.example
+npm-debug.log*
