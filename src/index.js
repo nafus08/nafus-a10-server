@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { fromNodeHeaders, toNodeHandler } = require("better-auth/node");
 const { createAuth } = require("./auth");
+const { isValidHttpUrl, validateProductMedia, validateSellerApplication } = require("./validation");
 
 const app = express();
 const clientOrigins=(process.env.CLIENT_URL||"http://localhost:3000").split(",").map(origin=>origin.trim()).filter(Boolean);
@@ -167,10 +168,7 @@ app.patch("/api/account",verifyToken,async(req,res)=>{
   if(updates.name!==undefined&&(!updates.name||updates.name.length>100))return res.status(400).json({message:"Name is required and must be under 100 characters"});
   if(updates.phone!==undefined&&updates.phone.length>30)return res.status(400).json({message:"Phone must be under 30 characters"});
   if(updates.bio!==undefined&&updates.bio.length>1000)return res.status(400).json({message:"Bio must be under 1000 characters"});
-  if(updates.image){
-    try{const image=new URL(updates.image);if(!["http:","https:"].includes(image.protocol))throw new Error()}
-    catch{return res.status(400).json({message:"Profile photo must be an HTTP or HTTPS URL"})}
-  }
+  if(updates.image&&!isValidHttpUrl(updates.image))return res.status(400).json({message:"Profile photo must be an HTTP or HTTPS URL"});
   const user=await User.findByIdAndUpdate(req.auth.sub,{$set:updates},{new:true,runValidators:true}).select("-passwordHash");
   res.json(user);
 });
@@ -264,6 +262,8 @@ app.post("/api/products",verifyToken,requireRole("Seller"),async(req,res)=>{
   if(!name||!category||!shortDescription||!description||!thumbnail||!fileType||!fileSize||!assetId){
     return res.status(400).json({message:"Complete all required product fields and upload its private file"});
   }
+  const mediaError=validateProductMedia(thumbnail,previewImages);
+  if(mediaError)return res.status(400).json({message:mediaError});
   const regularPrice=Number(price),salePrice=discountPrice===""||discountPrice==null?undefined:Number(discountPrice);
   if(!Number.isFinite(regularPrice)||regularPrice<=0||salePrice!==undefined&&(!Number.isFinite(salePrice)||salePrice<0||salePrice>=regularPrice)){
     return res.status(400).json({message:"Enter a valid price and a discount below the regular price"});
@@ -297,6 +297,8 @@ app.patch("/api/seller/products/:id",verifyToken,requireRole("Seller"),async(req
   const product=await Product.findOne({_id:req.params.id,sellerId:req.auth.sub});
   if(!product)return res.status(404).json({message:"Product not found"});
   const editable=["name","category","shortDescription","description","thumbnail","previewImages","price","discountPrice","tags","fileType","fileSize"];
+  const mediaError=validateProductMedia(req.body.thumbnail??product.thumbnail,req.body.previewImages??product.previewImages);
+  if(mediaError)return res.status(400).json({message:mediaError});
   for(const field of editable)if(req.body[field]!==undefined)product[field]=req.body[field];
   if(product.discountPrice!==undefined&&product.discountPrice!==null&&product.discountPrice>=product.price)return res.status(400).json({message:"Discount price must be lower than regular price"});
   product.status="Pending";
@@ -522,9 +524,11 @@ app.post("/api/recommendations",async(req,res)=>{
   }
 });
 app.post("/api/applications",verifyToken,requireRole("Buyer"),async(req,res)=>{
+  const validated=validateSellerApplication(req.body);
+  if(validated.error)return res.status(400).json({message:validated.error});
   const existing=await Application.findOne({userId:req.auth.sub});
   if(existing) return res.status(409).json(existing);
-  const application=await Application.create({userId:req.auth.sub,storeName:req.body.storeName,storeDescription:req.body.storeDescription});
+  const application=await Application.create({userId:req.auth.sub,...validated.data});
   res.status(201).json(application);
 });
 app.get("/api/applications/me",verifyToken,requireRole("Buyer","Seller"),async(req,res)=>res.json(await Application.findOne({userId:req.auth.sub})||null));
