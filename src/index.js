@@ -11,6 +11,7 @@ const { fromNodeHeaders, toNodeHandler } = require("better-auth/node");
 const { createAuth } = require("./auth");
 const { isValidHttpUrl, isValidObjectId, validateProductMedia, validateSellerApplication } = require("./validation");
 const demoProducts = require("./demo-products");
+const { isDatabaseReady } = require("./readiness");
 
 const app = express();
 const clientOrigins=(process.env.CLIENT_URL||"http://localhost:3000").split(",").map(origin=>origin.trim()).filter(Boolean);
@@ -156,6 +157,10 @@ function validateObjectIdParam(req,res,next) {
 }
 
 app.get("/api/health",(_,res)=>res.json({status:"ok"}));
+app.get("/api/health/ready",(_,res)=>{
+  if(!isDatabaseReady(mongoose.connection.readyState))return res.status(503).json({status:"unavailable",database:"disconnected"});
+  res.json({status:"ok",database:"connected"});
+});
 app.get("/api/account", verifyToken, async (req, res) => {
   const user = await User.findById(req.auth.sub).select("-passwordHash");
   res.json(user);

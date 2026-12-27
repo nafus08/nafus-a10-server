@@ -14,7 +14,7 @@ Express and MongoDB API for PixelMart, with Better Auth sessions, role-based acc
    npm run dev
    ```
 
-The API listens on port 5000 by default. Configure the client with `NEXT_PUBLIC_API_URL=http://localhost:5000/api`.
+The API listens on port 5000 by default. Configure the client with `NEXT_PUBLIC_API_URL=http://localhost:5000/api`. Use `/api/health/ready` as a deployment readiness check.
 
 ## Admin setup
 
