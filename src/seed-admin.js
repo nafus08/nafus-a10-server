@@ -24,7 +24,14 @@ async function seedAdmin() {
   }
   const result = existing
     ? await auth.api.signInEmail({ body: { email, password: ADMIN_PASSWORD } })
-    : await auth.api.signUpEmail({ body: { name: process.env.ADMIN_NAME || "PixelMart Admin", email, password: ADMIN_PASSWORD } });
+    : await auth.api.signUpEmail({
+        body: {
+          name: process.env.ADMIN_NAME || "PixelMart Admin",
+          email,
+          password: ADMIN_PASSWORD,
+          image: process.env.ADMIN_IMAGE || "https://api.dicebear.com/9.x/initials/svg?seed=PixelMart"
+        }
+      });
   const userId = new mongoose.Types.ObjectId(result.user.id);
   await db.collection("users").updateOne({ _id: userId }, { $set: { role: "Admin", status: "active" } });
   console.log(`Admin account ready for ${email}`);

@@ -18,7 +18,7 @@ The API listens on port 5000 by default. Configure the client with `NEXT_PUBLIC_
 
 ## Admin setup
 
-Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the server environment, then run `npm run seed:admin` once after MongoDB is available.
+Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the server environment, then run `npm run seed:admin` once after MongoDB is available. `ADMIN_IMAGE` is optional; the seed script uses a default avatar when it is unset.
 
 ## Stripe setup
 
